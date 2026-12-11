@@ -156,12 +156,23 @@ On prplOS:
 
 ```
 Device.SoftwareModules.InstallDU(
-  URL="docker://ghcr.io/broadbandhub/app-sample-parental-control:<version>",
+  URL="docker://<registry>/app-sample-parental-control:<version>",
   UUID="<a version 5 UUID>",
   ExecutionEnvRef="generic",
   HostObject=[{Source="/var/run/usp", Destination="/run/usp", Options="type=mount,bind,create=dir"}],
   NetworkConfig={AccessInterfaces=[{Reference="Lan"},{Reference="Wan"}]},
   EnvVariable=[{Key="PARENTAL_API_URL",Value="http://<id>:<password>@<host>/households/<id>"}])
+```
+
+prplOS 5.2.1 could not pull this image from `ghcr.io`: its puller was
+answered 404 for the manifest, by tag and by digest, where a client that
+accepts a multi-architecture index is answered. Copy the image for the
+gateway's architecture to a registry the gateway can read and install
+from there, as above:
+
+```bash
+skopeo copy --override-os linux --override-arch amd64 \
+  docker://ghcr.io/broadbandhub/app-sample-parental-control:<version> docker://<registry>/app-sample-parental-control:<version>
 ```
 
 ## Footprint
