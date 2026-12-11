@@ -1,0 +1,43 @@
+# Where parental-control has been run, one record per firmware build.
+# The broadbandhub catalogue reads this file from the default branch.
+apiVersion: broadbandhub.io/v1alpha1
+kind: CompatibilityRecords
+records:
+  - appVersion: 0.1.0
+    date: 2026-12-11
+    firmware:
+      name: prplOS
+      version: 5.2.1
+      build: r0+32319-24d86c7a82
+      architecture: x86-64
+      target: emulated
+    executionEnvironment: generic (lxc:5.0.3)
+    evidence:
+      tier: reproduced
+      harness: https://github.com/ispx-limited/cpe-labs
+      procedure: https://github.com/broadbandhub/app-template/blob/main/docs/testing.md
+    # Partial: the rules reach the gateway's table. That the gateway then
+    # blocks anything was not tested.
+    result: partial
+    measured:
+      # Resident memory at its peak, to the nearest kilobyte.
+      memoryBytes: 416000
+    checks:
+      - name: install
+        result: pass
+        note: Installed by InstallDU(), with HostObject for the Broker's sockets and NetworkConfig Lan and Wan.
+      - name: policy-fetch
+        result: pass
+        note: Fetched the policy from a service outside the gateway with the household's credentials, and posted its status back.
+      - name: tr181-hosts-accesscontrol
+        result: pass
+        note: Each blocked device became a Deny row with its schedule rows, read back from the gateway. A changed policy replaced the rows and left a row made by someone else alone.
+      - name: fail-static
+        result: pass
+        note: An invalid policy and an unreachable service each left the rows as they were.
+      - name: uninstall
+        result: pass
+        note: The app removed its own rows as it stopped, reported that, and left the other row.
+      - name: traffic-blocked
+        result: unavailable
+        note: The harness has no device on its LAN. A Deny row for an address the gateway had not seen produced no firewall rule, and whether one for a present device does was not tested.
