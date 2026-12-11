@@ -90,7 +90,7 @@ with HTTP Basic. The gateway is always the one that calls.
 | `schedule` | At most 8 windows during which the device is blocked. Outside them it is not |
 | `days` | One or more of `mon` `tue` `wed` `thu` `fri` `sat` `sun` |
 | `start` | `HH:MM`, 00:00 to 23:59, in the gateway's local time |
-| `minutes` | 1 to 1440. A window may run past midnight |
+| `minutes` | 1 to 1440. A window that runs past midnight is written as it is; how a gateway reads one has not been tested |
 
 Fields the app does not know, such as `name`, are ignored. The answer
 has a `Content-Length`, is not chunked and is at most 64 KB.
