@@ -1,10 +1,17 @@
 [package]
-name = "app"
+name = "parental-control"
 version = "0.0.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "A starting point for an app that runs on a broadband gateway"
+description = "A sample app for broadband gateways: per-device access rules from a policy service, written to the gateway's data model"
 publish = false
+
+[dependencies]
+libc = "0.2"
+# The policy is JSON from outside the gateway. A parser written here
+# would be the riskiest code in the app.
+serde_json = { version = "1", default-features = false, features = ["std"] }
+usp = { git = "https://github.com/broadbandhub/usp", tag = "v0.1.0" }
 
 # Size first. A gateway's app container can be as small as a few megabytes
 # of disk and memory for everything in it.

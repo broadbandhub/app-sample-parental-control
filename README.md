@@ -1,130 +1,228 @@
-# app-template
+# app-sample-parental-control
 
-A starting point for an app that runs on a broadband gateway.
+A sample app from [broadbandhub](https://github.com/broadbandhub): it
+keeps a household's per-device access rules, held by a policy service
+somewhere else, in force on the gateway.
 
-It holds everything around the app and almost no app: a static build
-for three architectures, an image that contains only the binary, a size
-budget that CI enforces, signed releases, a manifest, and a procedure
-for proving an install on real gateway firmware. The code is a
-heartbeat of about a hundred lines, there so that all of that can be
-seen working before the first line of a real app is written.
+Every poll it asks the service for the household's policy, checks it,
+and makes the gateway's own access control table say the same thing: a
+row for each blocked device, with the hours when it is blocked. Then it
+tells the service what it did.
 
-[app-sample-probe](https://github.com/broadbandhub/app-sample-probe) is an app built from
-this template.
+It decides nothing and blocks nothing. The policy is the service's,
+which is where subscriptions, accounts and the parent's app live. The
+blocking is the gateway's, through `Device.Hosts.AccessControl.`, the
+table TR-181 defines for it. The app is the piece in between, and that
+piece is the same on every gateway that has the table.
 
-## The space an app gets
+It is built from the
+[broadbandhub app template](https://github.com/broadbandhub/app-template)
+on the [usp](https://github.com/broadbandhub/usp) library.
 
-A gateway is a networking appliance with a little room left over. Plan
-for an app container of about 16 MB of memory and a few megabytes of
-disk for everything in it; some gateways give no more. The gateway's
-total memory is not the number that matters.
+## What is and is not proven
 
-The heartbeat, measured, is the floor an app starts from:
+On prplOS 5.2.1, emulated, the rules reach the gateway's table exactly
+as the policy says, change when the policy changes, and go when the app
+goes.
 
-| | |
-|---|---|
-| Binary, armv7 | 364 KB |
-| Binary, aarch64 | 351 KB |
-| Binary, x86_64 and the image | 380 KB |
-| Resident memory, running on prplOS 5.2.1 | 344 KB |
-| Processes and threads | 1 |
-| Writes to storage | none |
+**That the gateway then blocks the device has not been tested.** The
+harness has no device on its LAN to block. A Deny row for an address
+the gateway had never seen produced no firewall rule there, and whether
+a row for a present device does is not known. A data model can accept a
+setting and not act on it. Before relying on this on any gateway, block
+a real device and watch it lose its connection.
 
-Three choices keep an app near it:
+## This app changes the gateway
 
-- **One static binary in an empty image.** No shell, no libc, no base
-  layer. What the image holds is what the gateway stores and loads.
-- **No TLS library.** One is about a megabyte. The heartbeat reports
-  over plain HTTP; add TLS when the app needs it and state what it
-  cost.
-- **Bounded everything.** A fixed number of sockets and buffers, totals
-  and not samples, nothing kept that grows.
+The other samples observe. This one writes, so:
 
-## Run it
+- **It writes to one table and nowhere else:**
+  `Device.Hosts.AccessControl.` and the `Schedule.` rows under its own
+  rows.
+- **It touches only rows it made.** Its rows carry an alias beginning
+  `bbh-pc-`. A rule set by the operator, the subscriber or another app
+  is never changed or removed.
+- **A policy is applied whole or not at all.** One bad address or hour
+  anywhere in it refuses the document.
+- **A row is enabled last.** It is made disabled, given its hours, and
+  only then switched on. If the hours are refused the row is removed: a
+  row without them would block the device at all times.
+- **When the service cannot be reached, nothing changes.** The rules in
+  force stay in force. The same when a policy is refused.
+- **When the app stops, its rows go.** A stop is usually an uninstall,
+  and a rule left behind would block a device with nothing on the
+  gateway to lift it. Set `PARENTAL_KEEP_RULES_ON_STOP=1` for the other
+  choice. See Limitations for what this means across a reboot.
+- **It keeps no state.** What it has done is read back from the gateway
+  each time, so a restart or a crash halfway picks up from the table as
+  it is.
 
-```bash
-cargo run -- --once
-APP_INTERVAL_SECONDS=5 APP_COLLECTOR_URL=http://collector.example/reports cargo run
+## The policy API
+
+Two calls under one base URL, which names the household. Plain HTTP
+with HTTP Basic. The gateway is always the one that calls.
+
+### `GET <base>/policy`
+
+```json
+{
+  "version": "2026-12-11-1",
+  "devices": [
+    { "mac": "02:00:00:00:00:0a", "name": "Tablet", "blocked": true },
+    {
+      "mac": "02:00:00:00:00:0b",
+      "name": "Console",
+      "schedule": [
+        { "days": ["mon", "tue", "wed", "thu", "sun"], "start": "21:00", "minutes": 600 },
+        { "days": ["fri", "sat"], "start": "23:00", "minutes": 480 }
+      ]
+    }
+  ]
+}
 ```
 
-Settings are environment variables, because that is the one channel
-every software module runtime gives an app at install.
+| Field | |
+|---|---|
+| `version` | Required. Any string of 1 to 64 characters. The app sends it back with its status, so the service knows which policy is in force |
+| `devices` | Required. At most 64. A device not listed is not touched; an empty list lifts every rule |
+| `mac` | Required. Six pairs of hex digits with colons, either case |
+| `blocked` | `true` blocks the device at all times, and any `schedule` is then ignored |
+| `schedule` | At most 8 windows during which the device is blocked. Outside them it is not |
+| `days` | One or more of `mon` `tue` `wed` `thu` `fri` `sat` `sun` |
+| `start` | `HH:MM`, 00:00 to 23:59, in the gateway's local time |
+| `minutes` | 1 to 1440. A window that runs past midnight is written as it is; how a gateway reads one has not been tested |
+
+Fields the app does not know, such as `name`, are ignored. The answer
+has a `Content-Length`, is not chunked and is at most 64 KB.
+
+### `POST <base>/status`
+
+Sent after every poll, and once more as the app stops:
+
+```json
+{"app":"parental-control","version":"0.1.0","time":1796956523,"policy_version":"2026-12-11-1","enforcement":"tr181-hosts-accesscontrol","rules":2,"added":2,"removed":0,"errors":[]}
+```
+
+| Field | |
+|---|---|
+| `policy_version` | The version just applied, or `null` when none was: the policy could not be fetched, was refused, or the app is stopping |
+| `enforcement` | `tr181-hosts-accesscontrol` when the gateway's table was read and written. `unavailable` when the gateway's data model could not be reached, so nothing is enforced. `unchanged` when no policy was applied this time |
+| `rules` | Rows of this app in the table now, or `null` when the table was not read |
+| `added`, `removed` | Rows made and removed this time |
+| `errors` | What went wrong, as text |
+
+A service should treat `unavailable` as "this gateway cannot enforce",
+and a household whose status stops arriving as unknown, not as fine.
+
+### A server to try it with
+
+`server/policy_server.py` serves each household's policy from a JSON
+file and prints the statuses it is sent. It is for trying the app, not
+for production.
+
+```bash
+python3 server/policy_server.py server/households --port 8080 --password s3cret
+# the household "example" then signs in as example:s3cret
+```
+
+## Settings
+
+Environment variables, set at install.
 
 | Variable | Sets | Default |
 |---|---|---|
-| `APP_INTERVAL_SECONDS` | Time between heartbeats | 60 |
-| `APP_COLLECTOR_URL` | `http://` URL each heartbeat is posted to | none |
+| `PARENTAL_API_URL` | The household's base URL, with its credentials: `http://<id>:<password>@<host>/households/<id>`. Required | none |
+| `PARENTAL_POLL_SECONDS` | Time between polls, 30 to 86400 | 300 |
+| `PARENTAL_KEEP_RULES_ON_STOP` | `1` leaves the rules in the gateway when the app stops | unset |
+| `PARENTAL_RESOLVER` | Resolver address | first `nameserver` in `/etc/resolv.conf`, or else the default gateway |
+| `PARENTAL_USP_SOCKET` | The Broker's socket for clients | `/var/run/usp/broker_agent_path`, then `/run/usp/broker_agent_path` |
 
-Each heartbeat is one line on stdout and, with a collector, one POST:
+## How a policy becomes rows
 
-```json
-{"app":"app","version":"0.0.0","time":1796938963,"count":1}
+| Policy | Row in `Device.Hosts.AccessControl.` |
+|---|---|
+| `mac` | `PhysAddress` |
+| any rule | `AccessPolicy` = `Deny`, `Enable` = `true` |
+| each window | a `Schedule.` row: `Day` as `Monday,Tuesday`, `StartTime` as `HH:MM`, `Duration` in seconds |
+| the device and its rule | `Alias` = `bbh-pc-<mac>-<hash of the rule>` |
+
+The alias is how the app knows its rows and whether one is current: a
+changed rule has a different hash, so its row is replaced.
+
+## Install
+
+The app needs the Broker's sockets and a way out to the policy service.
+On prplOS:
+
+```
+Device.SoftwareModules.InstallDU(
+  URL="docker://ghcr.io/broadbandhub/app-sample-parental-control:<version>",
+  UUID="<a version 5 UUID>",
+  ExecutionEnvRef="generic",
+  HostObject=[{Source="/var/run/usp", Destination="/run/usp", Options="type=mount,bind,create=dir"}],
+  NetworkConfig={AccessInterfaces=[{Reference="Lan"},{Reference="Wan"}]},
+  EnvVariable=[{Key="PARENTAL_API_URL",Value="http://<id>:<password>@<host>/households/<id>"}])
 ```
 
-On a gateway stdout usually goes nowhere, so the POST is the only sign
-of life anyone outside can see. An app needs one.
+## Footprint
 
-## Start an app from it
+| | |
+|---|---|
+| Binary, armv7 | 434 KB |
+| Binary, aarch64 | 425 KB |
+| Binary, x86_64 and the image | 469 KB |
+| Resident memory at its peak, running on prplOS 5.2.1 | 416 KB |
+| Threads | 1 |
+| Writes to storage | none |
 
-Use this repository as a template, then:
+The JSON parser is `serde_json`: the policy comes from outside the
+gateway, and a parser written here would be the riskiest code in the
+app. CI fails a binary over 1 MB.
 
-1. Rename `app`: the package in `Cargo.toml`, the binary in
-   `Dockerfile` and `.github/workflows/release-please.yml`, and the
-   name in `app.yaml`.
-2. Replace `src/main.rs` with the app. `src/report.rs`, the HTTP POST,
-   is worth keeping. Keep the settings in the environment, and report
-   what the container could not do instead of failing quietly.
-3. Set the app's size budget in `app.yaml` and
-   `.github/workflows/ci.yml`. Raise it deliberately, with the reason.
-4. Run the procedure in [docs/testing.md](docs/testing.md) and keep
-   what it showed.
+## Where it has run
 
-Name the repository for what it is. In the broadbandhub organisation a
-sample app is `app-sample-<name>` and a maintained app is
-`app-<name>`; `app-template` is this repository and no app takes that
-name. The image is published under the repository's name, so the two
-never differ. Repositories elsewhere are named as their owners like.
+`compatibility.yaml` has the record: prplOS 5.2.1, emulated in the
+[cpe-labs](https://github.com/ispx-limited/cpe-labs) harness, against
+`server/policy_server.py`. Seen there, by reading the gateway's table:
 
-`app.yaml` says what the app is, what it ships and what it needs from a
-gateway. Each requirement is marked required or optional, with what the
-app does without it.
+- two devices' rules written with their schedules;
+- a changed policy replacing them, with an operator's own row untouched;
+- an invalid policy and a stopped service each changing nothing;
+- an uninstall removing the app's rows and reporting it.
 
-[docs/gateways.md](docs/gateways.md) is what a gateway gives an app and
-what it withholds without saying so. Read it before the first install:
-on each firmware it describes, a mistake can end with the app reported
-as running and doing nothing.
+It has not run on OpenWrt with the iopsys stack as cpe-labs builds it:
+that build gives apps no client socket and has no `Device.Hosts.`.
+
+## Build
+
+```bash
+PARENTAL_API_URL=http://example:s3cret@127.0.0.1:8080/households/example cargo run -- --once
+docker build --target binaries -o out .     # static binaries per architecture
+```
 
 ## Releases
 
-Merging the Release PR tags the version and publishes, from the release
-workflow: static binaries for armv7, aarch64 and x86_64 with
-`SHA256SUMS` and a build provenance attestation each, and an image for
-the same three architectures at `ghcr.io/<owner>/<repo>:<version>`,
-signed with cosign's keyless signing. `image.txt` on the release gives
-the image by digest.
-
-Two settings belong to the repository's owner:
-
-- The Release PR is opened by the workflow. Allow it under Settings,
-  Actions, General, "Allow GitHub Actions to create and approve pull
-  requests", for the organisation and the repository. Without it the
-  release workflow fails on its first run.
-- A new package on `ghcr.io` starts private. Make it public in the
-  package's settings after the first release.
-
-No gateway we know of checks a signature at install. The signatures are
-for whoever serves the package to the gateway to check first.
-
-This repository publishes no releases of its own; its release workflow
-is switched off here and runs in the repositories made from it.
+Each release publishes static binaries for armv7, aarch64 and x86_64
+with `SHA256SUMS` and a build provenance attestation each, and an image
+for the same architectures at
+`ghcr.io/broadbandhub/app-sample-parental-control:<version>`, signed
+with cosign's keyless signing. `image.txt` on the release gives the
+image by digest.
 
 ## Limitations
 
-- `http://` collectors only, and no credentials.
-- Settings are read at start. Changing one is a reinstall or a restart.
-- The heartbeat has run on prplOS 5.2.1 (x86-64, emulated). The gateway
-  notes also cover OpenWrt and RDK-B, from runs of
-  [app-sample-probe](https://github.com/broadbandhub/app-sample-probe). Nothing here says
-  anything runs on other firmware, or on hardware.
-- No package for RDK-B is built: it takes an OCI bundle tar, not an
-  image.
+- Whether the gateway blocks anything is untested, as above.
+- Plain HTTP: the household's password and its policy cross the network
+  in the clear. A real deployment needs TLS, which this sample does not
+  link.
+- A device is known by its MAC address. A phone that randomises its
+  address per network keeps one for the home, but a device that changes
+  it escapes its rule.
+- A reboot stops the app, so its rules go and are put back when it has
+  started and reached the service again. If the service cannot be
+  reached then, there are no rules until it can. With
+  `PARENTAL_KEEP_RULES_ON_STOP=1` the rules hold across a reboot and
+  outlive an uninstall.
+- It polls. A change waits up to a poll interval.
+- Blocking is all or nothing for a device: no site filtering, no time
+  allowance.

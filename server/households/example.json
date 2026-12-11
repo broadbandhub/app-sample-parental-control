@@ -1,0 +1,14 @@
+{
+  "version": "2026-12-11-1",
+  "devices": [
+    { "mac": "02:00:00:00:00:0a", "name": "Tablet", "blocked": true },
+    {
+      "mac": "02:00:00:00:00:0b",
+      "name": "Console",
+      "schedule": [
+        { "days": ["mon", "tue", "wed", "thu", "sun"], "start": "21:00", "minutes": 600 },
+        { "days": ["fri", "sat"], "start": "23:00", "minutes": 480 }
+      ]
+    }
+  ]
+}

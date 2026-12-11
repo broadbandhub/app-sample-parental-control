@@ -3,15 +3,18 @@
 apiVersion: broadbandhub.io/v1alpha1
 kind: Application
 metadata:
-  name: app
-  displayName: App
+  name: parental-control
+  displayName: Parental control
   license: Apache-2.0
-  description: A heartbeat. Replace with one sentence saying what the app does.
+  description: A sample that fetches a household's per-device access rules from a policy service and writes them to the gateway's standard access control table.
 spec:
   capability:
     category: example
+    observationPoint: gateway
     settings: environment
     output: [stdout-json, http-post]
+    # Unlike the other samples, this one changes the gateway.
+    writes: [Device.Hosts.AccessControl.]
   implementations:
     - execution: container
       language: rust
@@ -26,9 +29,14 @@ spec:
   requires:
     # required: the app does nothing useful without it.
     # optional: one feature is unavailable without it, named in "without".
+    - feature: usp-broker-agent-socket
+      level: required
+    - feature: tr181-hosts-accesscontrol
+      level: required
     - feature: network
-      level: optional
-      without: Nothing is delivered to a collector.
+      level: required
     - feature: wan-egress-http
+      level: required
+    - feature: resolver
       level: optional
-      without: Nothing is delivered to a collector.
+      without: The policy service has to be given by address.
