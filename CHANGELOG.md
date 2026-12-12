@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/cpecontainers/app-sample-parental-control/compare/v0.1.1...v0.2.0) (2026-12-12)
+
+
+### Added
+
+* the image and the manifest are published as cpecontainers ([#6](https://github.com/cpecontainers/app-sample-parental-control/issues/6)) ([04f9ee1](https://github.com/cpecontainers/app-sample-parental-control/commit/04f9ee1eb038b170f65059ba9b66a909070d404f))
+
 ## [0.1.1](https://github.com/broadbandhub/app-sample-parental-control/compare/v0.1.0...v0.1.1) (2026-12-12)
 
 
