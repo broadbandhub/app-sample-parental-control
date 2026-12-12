@@ -109,7 +109,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "usp"
 version = "0.1.0"
-source = "git+https://github.com/broadbandhub/usp?tag=v0.1.0#f1523190a2acfb2ae0460a64ba3e981fa9739083"
+source = "git+https://github.com/cpecontainers/usp?tag=v0.1.0#f1523190a2acfb2ae0460a64ba3e981fa9739083"
 
 [[package]]
 name = "zmij"
