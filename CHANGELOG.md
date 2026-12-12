@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/broadbandhub/app-sample-parental-control/compare/v0.1.0...v0.1.1) (2026-12-12)
+
+
+### Fixed
+
+* tag each architecture's image by itself, for pullers that cannot read an index ([#4](https://github.com/broadbandhub/app-sample-parental-control/issues/4)) ([2c35300](https://github.com/broadbandhub/app-sample-parental-control/commit/2c35300d6c255f3e193fbb7a93edf22f9f048657))
+
 ## 0.1.0 (2026-12-11)
 
 
