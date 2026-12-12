@@ -1,6 +1,6 @@
 # app-sample-parental-control
 
-A sample app from [broadbandhub](https://github.com/broadbandhub): it
+A sample app from [cpecontainers](https://github.com/cpecontainers): it
 keeps a household's per-device access rules, held by a policy service
 somewhere else, in force on the gateway.
 
@@ -16,8 +16,8 @@ table TR-181 defines for it. The app is the piece in between, and that
 piece is the same on every gateway that has the table.
 
 It is built from the
-[broadbandhub app template](https://github.com/broadbandhub/app-template)
-on the [usp](https://github.com/broadbandhub/usp) library.
+[cpecontainers app template](https://github.com/cpecontainers/app-template)
+on the [usp](https://github.com/cpecontainers/usp) library.
 
 ## What is and is not proven
 
@@ -40,7 +40,7 @@ The other samples observe. This one writes, so:
   `Device.Hosts.AccessControl.` and the `Schedule.` rows under its own
   rows.
 - **It touches only rows it made.** Its rows carry an alias beginning
-  `bbh-pc-`. A rule set by the operator, the subscriber or another app
+  `cpec-pc-`. A rule set by the operator, the subscriber or another app
   is never changed or removed.
 - **A policy is applied whole or not at all.** One bad address or hour
   anywhere in it refuses the document.
@@ -144,7 +144,7 @@ Environment variables, set at install.
 | `mac` | `PhysAddress` |
 | any rule | `AccessPolicy` = `Deny`, `Enable` = `true` |
 | each window | a `Schedule.` row: `Day` as `Monday,Tuesday`, `StartTime` as `HH:MM`, `Duration` in seconds |
-| the device and its rule | `Alias` = `bbh-pc-<mac>-<hash of the rule>` |
+| the device and its rule | `Alias` = `cpec-pc-<mac>-<hash of the rule>` |
 
 The alias is how the app knows its rows and whether one is current: a
 changed rule has a different hash, so its row is replaced.
@@ -156,7 +156,7 @@ On prplOS:
 
 ```
 Device.SoftwareModules.InstallDU(
-  URL="docker://ghcr.io/broadbandhub/app-sample-parental-control:<version>-amd64",
+  URL="docker://ghcr.io/cpecontainers/app-sample-parental-control:<version>-amd64",
   UUID="<a version 5 UUID>",
   ExecutionEnvRef="generic",
   HostObject=[{Source="/var/run/usp", Destination="/run/usp", Options="type=mount,bind,create=dir"}],
@@ -210,7 +210,7 @@ docker build --target binaries -o out .     # static binaries per architecture
 Each release publishes static binaries for armv7, aarch64 and x86_64
 with `SHA256SUMS` and a build provenance attestation each, and an image
 for the same architectures at
-`ghcr.io/broadbandhub/app-sample-parental-control:<version>`, signed
+`ghcr.io/cpecontainers/app-sample-parental-control:<version>`, signed
 with cosign's keyless signing. `image.txt` on the release gives the
 image by digest.
 
@@ -221,6 +221,9 @@ the release lists them by digest, and each is signed.
 
 ## Limitations
 
+- Releases before 0.2.0 were signed when the organisation was named
+  broadbandhub. To verify one, give
+  `https://github.com/broadbandhub/app-sample-parental-control/` as the certificate identity.
 - Whether the gateway blocks anything is untested, as above.
 - Plain HTTP: the household's password and its policy cross the network
   in the clear. A real deployment needs TLS, which this sample does not

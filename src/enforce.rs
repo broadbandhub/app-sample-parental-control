@@ -10,7 +10,7 @@ use crate::policy::{Device, Rule};
 
 pub const TABLE: &str = "Device.Hosts.AccessControl.";
 /// Every row this app makes has an alias starting with this.
-const OWN: &str = "bbh-pc-";
+const OWN: &str = "cpec-pc-";
 
 /// The gateway's table, as much of it as enforcement needs. The USP
 /// client is one; the tests have another.
